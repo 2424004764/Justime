@@ -1,21 +1,61 @@
 <template>
   <view class="page">
-    <!-- 计时显示 -->
-    <view class="timer-section">
-      <view class="timer-display-wrap">
-        <text class="timer-display">{{ displayTime }}</text><text class="timer-ms">.{{ displayMs }}</text>
+    <view class="page-orb orb-left"></view>
+    <view class="page-orb orb-right"></view>
+    <view class="page-orb orb-bottom"></view>
+
+    <view class="hero">
+      <view class="hero-top">
+        <view class="hero-copy">
+          <text class="hero-kicker">{{ viewMode ? 'DETAIL' : 'TIMER' }}</text>
+          <text class="hero-title">{{ viewMode ? (form.title || '记录详情') : '专注这一次时间' }}</text>
+          <text class="hero-desc">{{ heroDesc }}</text>
+        </view>
+        <view class="hero-pill" :class="heroPillClass">
+          <text class="hero-pill-text">{{ statusText }}</text>
+        </view>
       </view>
-      <text class="timer-label">{{ isRunning ? '计时中...' : (saving ? '保存中...' : (ended ? '已保存' : '准备开始')) }}</text>
+
+      <view class="timer-card">
+        <view class="timer-glow"></view>
+        <view class="timer-display-wrap">
+          <text class="timer-display">{{ displayTime }}</text>
+          <text class="timer-ms">.{{ displayMs }}</text>
+        </view>
+        <text class="timer-label">{{ statusCaption }}</text>
+
+        <view class="timer-meta">
+          <view class="meta-chip">
+            <text class="meta-label">开始</text>
+            <text class="meta-value">{{ startedLabel }}</text>
+          </view>
+          <view class="meta-chip">
+            <text class="meta-label">状态</text>
+            <text class="meta-value">{{ statusShort }}</text>
+          </view>
+        </view>
+      </view>
     </view>
 
-    <!-- 表单区 -->
-    <view class="form">
-      <!-- 标题 -->
+    <view class="panel">
+      <view class="panel-head">
+        <view>
+          <text class="panel-title">记录信息</text>
+          <text class="panel-subtitle">{{ viewMode ? '支持直接修改标题和备注' : '结束后会自动保存，也可以先补充内容' }}</text>
+        </view>
+      </view>
+
       <view class="form-item">
         <text class="form-label">标题</text>
         <view class="title-input-wrap">
-          <input class="form-input" v-model="form.title" placeholder="上厕所、到公司..."
-            @focus="showTags = true" @blur="onTitleBlur" maxlength="50" />
+          <input
+            class="form-input"
+            v-model="form.title"
+            placeholder="通勤、开会、写方案..."
+            @focus="showTags = true"
+            @blur="onTitleBlur"
+            maxlength="50"
+          />
           <view v-if="showTags && tags.length > 0" class="tag-suggestions">
             <view v-for="tag in tags" :key="tag.title" class="tag-item" @tap="selectTag(tag.title)">
               <text class="tag-text">{{ tag.title }}</text>
@@ -25,26 +65,40 @@
         </view>
       </view>
 
-      <!-- 备注 -->
-      <view class="form-item">
+      <view class="form-item textarea-item">
         <text class="form-label">备注</text>
-        <textarea class="form-textarea" v-model="form.note" placeholder="添加备注（选填）"
-          maxlength="200" auto-height />
+        <textarea
+          class="form-textarea"
+          v-model="form.note"
+          placeholder="补充一点背景、地点或当时的状态"
+          maxlength="200"
+          auto-height
+        />
       </view>
     </view>
 
-    <!-- 操作按钮 -->
     <view class="actions">
-      <view v-if="!ended" class="btn btn-stop" @tap="stopTimer">
+      <view v-if="!ended" class="btn btn-primary" @tap="stopTimer">
+        <text class="btn-kicker">FINISH</text>
         <text class="btn-text">结束计时</text>
       </view>
-      <view v-if="ended && viewMode" class="btn btn-save" :class="{ disabled: !formChanged || saving }" @tap="updateRecord">
-        <text class="btn-text">{{ saving ? '保存中...' : '保存修改' }}</text>
+
+      <view v-if="ended && viewMode && detailLoading" class="btn btn-neutral">
+        <text class="btn-text btn-text-dark">加载中...</text>
       </view>
-      <view v-if="ended && viewMode" class="btn btn-delete" @tap="deleteRecord">
-        <text class="btn-text btn-text-danger">删除记录</text>
-      </view>
-      <view v-if="ended && !viewMode" class="btn btn-discard" @tap="discard">
+
+      <template v-if="ended && viewMode && !detailLoading">
+        <view class="actions-row">
+          <view class="btn btn-primary btn-half" :class="{ disabled: !formChanged || saving }" @tap="updateRecord">
+            <text class="btn-text">{{ saving ? '保存中...' : '保存修改' }}</text>
+          </view>
+          <view class="btn btn-secondary btn-half" @tap="deleteRecord">
+            <text class="btn-text btn-text-danger">删除记录</text>
+          </view>
+        </view>
+      </template>
+
+      <view v-if="ended && !viewMode" class="btn btn-secondary" @tap="discard">
         <text class="btn-text btn-text-dark">丢弃记录</text>
       </view>
     </view>
@@ -61,7 +115,7 @@
         ended: false,
         startedAt: null,
         endedAt: null,
-        elapsedMs: 0,     // 毫秒
+        elapsedMs: 0,
         timer: null,
         form: { title: '', note: '' },
         tags: [],
@@ -70,6 +124,7 @@
         viewMode: false,
         recordId: null,
         originalForm: null,
+        detailLoading: false,
       }
     },
     computed: {
@@ -88,11 +143,51 @@
       formChanged() {
         if (!this.originalForm) return false
         return this.form.title !== this.originalForm.title || this.form.note !== this.originalForm.note
+      },
+      statusText() {
+        if (this.detailLoading) return '读取中'
+        if (this.isRunning) return '计时中'
+        if (this.saving) return '保存中'
+        if (this.ended) return this.viewMode ? '详情模式' : '已结束'
+        return '待开始'
+      },
+      statusCaption() {
+        if (this.detailLoading) return '正在载入记录内容'
+        if (this.isRunning) return '时间正在稳定累积'
+        if (this.saving) return '正在提交本次记录'
+        if (this.ended && this.viewMode) return '你可以直接编辑这条记录'
+        if (this.ended) return '本次记录已经结束'
+        return '准备开始记录'
+      },
+      statusShort() {
+        if (this.detailLoading) return '加载中'
+        if (this.isRunning) return '进行中'
+        if (this.saving) return '保存中'
+        return this.ended ? '已完成' : '待开始'
+      },
+      startedLabel() {
+        if (!this.startedAt) return this.viewMode ? '已记录' : '刚刚'
+        return this.formatClock(this.startedAt)
+      },
+      heroDesc() {
+        if (this.viewMode) return '查看、修订或删除一条已经保存的时间记录。'
+        if (this.isRunning) return '保持专注，结束时再补标题和备注也来得及。'
+        if (this.saving) return '记录即将保存，稍等片刻。'
+        if (this.ended) return '可以再检查一下信息，然后决定是否保留。'
+        return '开始后，时间会以更清晰的方式被记录下来。'
+      },
+      heroPillClass() {
+        return {
+          running: this.isRunning,
+          ended: this.ended && !this.isRunning,
+          loading: this.detailLoading || this.saving,
+        }
       }
     },
     onLoad(options) {
       if (options.id) {
         this.viewMode = true
+        this.ended = true
         this.loadRecord(options.id)
       } else {
         this.startTimer()
@@ -112,6 +207,7 @@
         uni.setNavigationBarTitle({ title: '计时中' })
       },
       async stopTimer() {
+        uni.vibrateShort()
         this.clearTimer()
         this.endedAt = new Date()
         this.elapsedMs = this.endedAt - this.startedAt
@@ -121,7 +217,10 @@
         await this.saveRecord()
       },
       clearTimer() {
-        if (this.timer) { clearInterval(this.timer); this.timer = null }
+        if (this.timer) {
+          clearInterval(this.timer)
+          this.timer = null
+        }
       },
       async loadTags() {
         try {
@@ -130,6 +229,7 @@
         } catch (e) {}
       },
       async loadRecord(id) {
+        this.detailLoading = true
         try {
           const res = await get(`/api/records/${id}`)
           if (res.code === 0) {
@@ -137,14 +237,17 @@
             this.form.title = res.data.title || ''
             this.form.note = res.data.note || ''
             this.elapsedMs = res.data.duration * 1000
+            this.startedAt = res.data.started_at ? new Date(res.data.started_at) : null
+            this.endedAt = res.data.ended_at ? new Date(res.data.ended_at) : null
             this.ended = true
-            // 记录原始值用于对比
             this.originalForm = { title: this.form.title, note: this.form.note }
             uni.setNavigationBarTitle({ title: this.form.title || '记录详情' })
           }
         } catch (e) {}
+        this.detailLoading = false
       },
       selectTag(title) {
+        uni.vibrateShort()
         this.form.title = title
         this.showTags = false
       },
@@ -170,6 +273,7 @@
         this.saving = false
       },
       discard() {
+        uni.vibrateShort()
         uni.showModal({
           title: '丢弃记录',
           content: '确定要丢弃这次计时吗？',
@@ -178,6 +282,7 @@
       },
       async updateRecord() {
         if (this.saving || !this.formChanged) return
+        uni.vibrateShort()
         this.saving = true
         try {
           const res = await patch(`/api/records/${this.recordId}`, {
@@ -193,21 +298,27 @@
         this.saving = false
       },
       async deleteRecord() {
+        uni.vibrateShort()
         uni.showModal({
           title: '删除记录',
           content: '确定要删除这条记录吗？',
-          confirmColor: '#ff3b30',
+          confirmColor: '#d85e35',
           success: async ({ confirm }) => {
             if (!confirm) return
+            uni.vibrateLong()
             try {
-              const res = await del(`/api/records/${this.recordId}`)
-              // 删除成功返回 204，无 body
+              await del(`/api/records/${this.recordId}`)
               uni.$emit('recordSaved')
               uni.showToast({ title: '已删除', icon: 'success' })
               setTimeout(() => uni.navigateBack(), 800)
             } catch (e) {}
           }
         })
+      },
+      formatClock(value) {
+        const date = value instanceof Date ? value : new Date(value)
+        const pad = n => String(n).padStart(2, '0')
+        return `${pad(date.getHours())}:${pad(date.getMinutes())}`
       }
     }
   }
@@ -215,179 +326,363 @@
 
 <style lang="scss">
 page {
-  background: #f2f2f7;
+  background-color: #f5f7fb;
 }
 
 .page {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   min-height: 100vh;
-  background: #f2f2f7;
+  padding: 28rpx 24rpx 56rpx;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fff8f1 0%, #f8efe7 800rpx, #f4f6fb 1200rpx);
+  background-repeat: no-repeat;
+  background-size: 100% 1200rpx;
 }
 
-.timer-section {
+.page-orb {
+  position: absolute;
+  border-radius: 999rpx;
+  filter: blur(12rpx);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.orb-left {
+  top: 40rpx;
+  left: -120rpx;
+  width: 320rpx;
+  height: 320rpx;
+  background: rgba(255, 171, 122, 0.28);
+}
+
+.orb-right {
+  top: 380rpx;
+  right: -80rpx;
+  width: 240rpx;
+  height: 240rpx;
+  background: rgba(70, 95, 160, 0.16);
+}
+
+.orb-bottom {
+  left: -70rpx;
+  bottom: 220rpx;
+  width: 260rpx;
+  height: 260rpx;
+  background: rgba(67, 87, 132, 0.14);
+}
+
+.hero {
+  position: relative;
+  padding: 20rpx 24rpx 18rpx;
+  border-radius: 36rpx;
+  background:
+    radial-gradient(circle at top right, rgba(255, 205, 163, 0.26), transparent 24%),
+    linear-gradient(145deg, #24324f 0%, #181f35 58%, #101626 100%);
+  box-shadow: 0 30rpx 80rpx rgba(22, 30, 52, 0.18);
+}
+
+.hero-top {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 80rpx 0 64rpx;
-  background: #fff;
-  margin: 0 0 24rpx;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.hero-copy {
+  flex: 1;
+}
+
+.hero-kicker {
+  display: block;
+  font-size: 20rpx;
+  letter-spacing: 6rpx;
+  color: rgba(255, 237, 224, 0.68);
+}
+
+.hero-title {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 40rpx;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #fff8f1;
+}
+
+.hero-desc {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: rgba(241, 230, 221, 0.76);
+}
+
+.hero-pill {
+  flex-shrink: 0;
+  padding: 14rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hero-pill.running {
+  background: rgba(255, 180, 130, 0.18);
+}
+
+.hero-pill.ended {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.hero-pill.loading {
+  background: rgba(125, 139, 174, 0.18);
+}
+
+.hero-pill-text {
+  font-size: 22rpx;
+  color: #fff2e6;
+}
+
+.timer-card {
+  position: relative;
+  margin-top: 14rpx;
+  padding: 24rpx 24rpx 18rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 248, 241, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.timer-glow {
+  position: absolute;
+  width: 240rpx;
+  height: 240rpx;
+  top: -80rpx;
+  left: 50%;
+  margin-left: -120rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 180, 130, 0.16);
+  filter: blur(16rpx);
 }
 
 .timer-display-wrap {
+  position: relative;
   display: flex;
   align-items: baseline;
   justify-content: center;
+  z-index: 1;
 }
 
 .timer-display {
-  font-size: 104rpx;
-  font-weight: 200;
-  color: #1a1a1a;
-  font-family: 'Courier New', Courier, monospace;
+  font-size: 88rpx;
+  line-height: 1;
+  font-weight: 300;
+  color: #fff8f1;
+  font-family: 'Courier New', monospace;
 }
 
 .timer-ms {
-  font-size: 50rpx;
-  font-weight: 200;
-  color: #c0c0c0;
-  font-family: 'Courier New', Courier, monospace;
-  width: 76rpx;
-  display: inline-block;
+  width: 72rpx;
+  font-size: 40rpx;
+  font-weight: 300;
+  color: rgba(255, 231, 212, 0.68);
+  font-family: 'Courier New', monospace;
 }
 
 .timer-label {
-  margin-top: 14rpx;
-  font-size: 24rpx;
-  color: #c0c0c0;
+  position: relative;
+  display: block;
+  margin-top: 10rpx;
+  font-size: 22rpx;
   letter-spacing: 2rpx;
+  text-align: center;
+  color: rgba(241, 230, 221, 0.74);
+  z-index: 1;
 }
 
-.form {
-  margin: 0 24rpx 20rpx;
-  background: #fff;
-  border-radius: 16rpx;
-  overflow: visible;
+.timer-meta {
+  position: relative;
+  display: flex;
+  gap: 12rpx;
+  margin-top: 18rpx;
+  z-index: 1;
+}
+
+.meta-chip {
+  flex: 1;
+  padding: 14rpx 18rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.meta-label {
+  display: block;
+  font-size: 20rpx;
+  color: rgba(241, 230, 221, 0.58);
+}
+
+.meta-value {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #fff8f1;
+}
+
+.panel {
+  margin-top: 24rpx;
+  padding: 32rpx 28rpx;
+  border-radius: 32rpx;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10rpx);
+  box-shadow: 0 14rpx 36rpx rgba(67, 59, 52, 0.05);
+}
+
+.panel-title {
+  display: block;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #1d2331;
+}
+
+.panel-subtitle {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #7c869d;
 }
 
 .form-item {
   display: flex;
+  gap: 22rpx;
+  padding: 28rpx 0;
+  border-bottom: 1rpx solid rgba(80, 96, 125, 0.08);
+}
+
+.textarea-item {
   align-items: flex-start;
-  padding: 26rpx 28rpx;
-  border-bottom: 1rpx solid #f2f2f7;
-  &:last-child { border-bottom: none; }
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .form-label {
-  width: 72rpx;
-  font-size: 26rpx;
-  color: #b0b0b0;
-  padding-top: 5rpx;
+  width: 74rpx;
+  padding-top: 10rpx;
+  font-size: 24rpx;
+  color: #8b94a8;
   flex-shrink: 0;
 }
 
 .title-input-wrap {
-  flex: 1;
   position: relative;
+  flex: 1;
 }
 
-.form-input {
-  flex: 1;
-  font-size: 28rpx;
-  color: #1a1a1a;
+.form-input,
+.form-textarea {
   width: 100%;
+  font-size: 29rpx;
+  line-height: 1.7;
+  color: #1d2331;
 }
 
 .form-textarea {
-  flex: 1;
-  font-size: 28rpx;
-  color: #1a1a1a;
-  width: 100%;
-  min-height: 60rpx;
+  min-height: 120rpx;
 }
 
 .tag-suggestions {
   position: absolute;
-  top: 56rpx;
-  left: -28rpx;
-  right: -28rpx;
-  background: #fff;
-  border-radius: 14rpx;
-  box-shadow: 0 8rpx 40rpx rgba(0,0,0,0.1);
-  z-index: 100;
+  top: 76rpx;
+  left: 0;
+  right: 0;
+  border-radius: 24rpx;
+  background: #fffaf6;
+  box-shadow: 0 24rpx 40rpx rgba(31, 40, 63, 0.12);
   overflow: hidden;
+  z-index: 10;
 }
 
 .tag-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 22rpx 28rpx;
-  border-bottom: 1rpx solid #f5f5f5;
-  &:last-child { border-bottom: none; }
+  padding: 24rpx;
+  border-bottom: 1rpx solid rgba(80, 96, 125, 0.08);
 }
 
-.tag-text { font-size: 28rpx; color: #1a1a1a; }
-.tag-count { font-size: 22rpx; color: #c0c0c0; }
-
-.location-row {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
+.tag-item:last-child {
+  border-bottom: 0;
 }
 
-.location-text {
-  flex: 1;
+.tag-text {
   font-size: 28rpx;
-  color: #1a1a1a;
-  &.placeholder { color: #c0c0c0; }
+  color: #1d2331;
 }
 
-.location-btn {
-  padding: 10rpx 18rpx;
-  background: #f2f2f7;
-  border-radius: 10rpx;
+.tag-count {
+  font-size: 22rpx;
+  color: #8e96aa;
 }
-.location-btn-text { font-size: 26rpx; }
 
 .actions {
-  padding: 4rpx 24rpx 60rpx;
+  margin-top: 24rpx;
   display: flex;
   flex-direction: column;
   gap: 16rpx;
 }
 
-.btn {
-  border-radius: 16rpx;
-  padding: 32rpx;
+.actions-row {
   display: flex;
-  justify-content: center;
+  gap: 16rpx;
+}
+
+.btn-half {
+  flex: 1;
+}
+
+.btn {
+  display: flex;
   align-items: center;
-  &.btn-stop {
-    background: #3a7bff;
-    box-shadow: 0 6rpx 28rpx rgba(58, 123, 255, 0.3);
-  }
-  &.btn-save {
-    background: #3a7bff;
-    box-shadow: 0 6rpx 28rpx rgba(58, 123, 255, 0.3);
-    &.disabled { opacity: 0.6; }
-  }
-  &.btn-discard {
-    background: #fff;
-  }
-  &.btn-delete {
-    background: #fff;
-  }
+  justify-content: center;
+  gap: 14rpx;
+  min-height: 108rpx;
+  border-radius: 999rpx;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #f08c4f 0%, #da6538 100%);
+  box-shadow: 0 24rpx 52rpx rgba(205, 102, 53, 0.24);
+}
+
+.btn-primary.disabled {
+  opacity: 0.55;
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 16rpx 34rpx rgba(67, 59, 52, 0.05);
+}
+
+.btn-neutral {
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 16rpx 34rpx rgba(67, 59, 52, 0.04);
+}
+
+.btn-kicker {
+  font-size: 20rpx;
+  letter-spacing: 4rpx;
+  color: rgba(255, 239, 228, 0.72);
 }
 
 .btn-text {
   font-size: 30rpx;
-  font-weight: 600;
-  color: #fff;
-  letter-spacing: 1rpx;
+  font-weight: 700;
+  color: #fffaf4;
 }
 
-.btn-text-dark { color: #c0c0c0; font-weight: 400; }
-.btn-text-danger { color: #ff3b30; font-weight: 400; }
+.btn-text-dark {
+  color: #6e778d;
+}
+
+.btn-text-danger {
+  color: #d85e35;
+}
 </style>

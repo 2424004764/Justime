@@ -3,18 +3,18 @@
 		{
 			"path": "pages/index/index",
 			"style": {
-				"navigationBarTitleText": "Justime",
-				"navigationBarBackgroundColor": "#f2f2f7",
+				"navigationBarTitleText": "记下时间",
+				"navigationBarBackgroundColor": "#fff8f1",
 				"navigationBarTextStyle": "black",
 				"enablePullDownRefresh": true,
-				"backgroundColor": "#f2f2f7"
+				"backgroundColor": "#fff8f1"
 			}
 		},
 		{
 			"path": "pages/timer/timer",
 			"style": {
 				"navigationBarTitleText": "计时中",
-				"navigationBarBackgroundColor": "#ffffff",
+				"navigationBarBackgroundColor": "#fff8f1",
 				"navigationBarTextStyle": "black"
 			}
 		},
@@ -22,16 +22,16 @@
 			"path": "pages/search/search",
 			"style": {
 				"navigationBarTitleText": "搜索",
-				"navigationBarBackgroundColor": "#f2f2f7",
+				"navigationBarBackgroundColor": "#fff8f1",
 				"navigationBarTextStyle": "black"
 			}
 		}
 	],
 	"globalStyle": {
 		"navigationBarTextStyle": "black",
-		"navigationBarTitleText": "Justime",
-		"navigationBarBackgroundColor": "#f2f2f7",
-		"backgroundColor": "#f2f2f7"
+		"navigationBarTitleText": "记下时间",
+		"navigationBarBackgroundColor": "#fff8f1",
+		"backgroundColor": "#fff8f1"
 	},
 	"uniIdRouter": {}
 }
